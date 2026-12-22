@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class SandboxManager:
 
-    def __init__(self, namespace="default"):
+    def __init__(self, namespace="esit-sandboxes"):
         config.load_kube_config(
             config_file=str(ROOT / "setup/kubeconfig")
         )
@@ -111,18 +111,61 @@ class SandboxManager:
         )
 
         return service.spec.ports[0].node_port
+    
+    def isolate(self, pod):
+        current = self._live_pod(pod)
+
+        return self.api.patch_namespaced_pod(
+            name=current.metadata.name,
+            namespace=self.namespace,
+            body={
+                "metadata": {
+                    "resourceVersion":
+                        current.metadata.resource_version,
+                    "labels": {
+                        "phase": "ready"
+                    }
+                }
+            },
+            _request_timeout=(5, 10),
+        )
 
     def build(self, pod, problem_id, timeout=300):
         if type(problem_id) is not int or problem_id <= 0:
             raise ValueError("Invalid problem_id")
+
+        gateway = os.environ["KUBERNETES_GATEWAY"]
+        image = f"{gateway}:5001/esit/challenge-{problem_id}:latest"
+
+        self._exec(
+            pod,
+            ["docker", "pull", image],
+            timeout=120,
+            check=False,
+        )
+
         _, output = self._exec(
             pod,
-            ["env", "DOCKER_BUILDKIT=1", 
-             "docker", "build", "--network=host",
-             "-t", "esit-challenge:local",
-             "-f", f"/workspace/{problem_id}.dockerfile", "/workspace"],
+            [
+                "env", "DOCKER_BUILDKIT=1",
+                "docker", "build",
+                "--network=host",
+                "--build-arg", "BUILDKIT_INLINE_CACHE=1",
+                "--cache-from", image,
+                "-t", "esit-challenge:local",
+                "-t", image,
+                "-f", f"/workspace/{problem_id}.dockerfile",
+                "/workspace",
+            ],
             timeout=timeout,
         )
+
+        self._exec(
+            pod,
+            ["docker", "push", image],
+            timeout=120,
+        )
+
         return output
 
     def run(self, pod, timeout=30):

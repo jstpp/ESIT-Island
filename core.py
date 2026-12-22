@@ -228,6 +228,10 @@ def main(island_id):
             manager.build(pod, submission.problem_id)
             logger.info("Challenge image built.")
 
+            logger.info("Applying sandbox network isolation...")
+            pod = manager.isolate(pod)
+            logger.info("Sandbox isolation requested.")
+
             manager.run(pod)
             logger.info("Challenge container started.")
 
@@ -268,20 +272,20 @@ def main(island_id):
             ch.basic_ack(
                 delivery_tag=method.delivery_tag,
             )
-            #logger.info(
-            #    f"Waiting for sandbox {pod.metadata.name} to finish."
-            #)
-#
-            #manager.wait_until_finished(
-            #    pod,
-            #    interval=3,
-            #    sleep=connection.sleep
-            #)
-#
-            #logger.info(
-            #    f"Sandbox {pod.metadata.name} finished. "
-            #    "Worker is available again."
-            #)
+            logger.info(
+                f"Waiting for sandbox {pod.metadata.name} to finish."
+            )
+            
+            manager.wait_until_finished(
+                pod,
+                interval=3,
+                sleep=connection.sleep
+            )
+            
+            logger.info(
+                f"Sandbox {pod.metadata.name} finished. "
+                "Worker is available again."
+            )
 
     channel.basic_qos(prefetch_count=1)
     channel.basic_consume(

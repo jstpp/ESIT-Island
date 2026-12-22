@@ -7,7 +7,8 @@ echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
 chmod +x kubectl
 
 # loading gVisor
-./kubectl apply -f ../pods/runtime/runtimeclass.yaml
+./kubectl apply -f ../pods/runtime/
+./kubectl apply -f ../pods/config/
 
 cd ../
 export KUBECONFIG="$PWD/setup/kubeconfig"

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: esit-sandboxes
+
+  labels:
+    app.kubernetes.io/name: esit-island
+    app.kubernetes.io/component: sandboxes
+    app.kubernetes.io/part-of: esit

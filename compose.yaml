@@ -22,20 +22,35 @@ services:
       - "${KUBERNETES_GATEWAY}:5000:5000"
     environment:
       REGISTRY_PROXY_REMOTEURL: https://registry-1.docker.io
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+      REGISTRY_LOG_LEVEL: info
+      REGISTRY_LOG_ACCESSLOG_DISABLED: "true"
     volumes:
       - registry-mirror-data:/var/lib/registry
+    mem_limit: 1G
+    memswap_limit: 1G
+    cpus: 2
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
 
   registry-cache:
     image: registry:3
     restart: unless-stopped
-    profiles:
-      - build-cache
     ports:
       - "${KUBERNETES_GATEWAY}:5001:5000"
     environment:
       REGISTRY_STORAGE_DELETE_ENABLED: "true"
+      REGISTRY_LOG_LEVEL: info
+      REGISTRY_LOG_ACCESSLOG_DISABLED: "true"
     volumes:
       - registry-cache-data:/var/lib/registry
+    mem_limit: 1G
+    memswap_limit: 1G
+    cpus: 2
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
 
 
 volumes:
