@@ -163,23 +163,40 @@ def cleanup_daemon(logger):
         time.sleep(CLEANUP_DAEMON_HEARTBEAT)
 
 def main(island_id):
-    logger = setup_logging(
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "logs"), island_id
-    )
+    try:
+        logger = setup_logging(
+            os.path.join(os.path.dirname(os.path.realpath(__file__)), "logs"), island_id
+        )
+    except Exception as e:
+        print(f"Cannot initialize logger - an exception occurred: {e}")
+        return 1
 
-    from include.sandbox.manager import SandboxManager
-    manager = SandboxManager()
+    try:
+        from include.sandbox.manager import SandboxManager
+        manager = SandboxManager()
+    except Exception:
+        logger.critical("Sandbox manager initialization unsuccessful.")
+        return 1
 
-    connection, channel = connect_to_queue(logger, t_start=1, max_retries=5)
+    try:
+        connection, channel = connect_to_queue(logger, t_start=1, max_retries=5)
+    except Exception:
+        logger.critical("Queue connection unsuccessful.")
+        return 1
 
-    threading.Thread(
-        target=canary,
-        kwargs={"device_name": island_id, "logger": logger},
-        name=f"canary.island.{island_id}",
-        daemon=True
-    ).start()
+    try:
+        threading.Thread(
+            target=canary,
+            kwargs={"device_name": island_id, "logger": logger},
+            name=f"canary.island.{island_id}",
+            daemon=True
+        ).start()
+    except Exception:
+        logger.critical("Canary initialization unsuccessful.")
+        return 1
 
     def callback(ch, method, properties, body):
+        pod = None
         try:
             submission = None
             try:
@@ -245,6 +262,12 @@ def main(island_id):
             )
             logger.info(f"Sandbox exposed on port {exposed_port}.")
 
+            pod = manager.set_lifetime(
+                pod,
+                submission.exposure_seconds
+            )
+            logger.info(f"Sandbox exposure time updated.")
+
             created_sandbox_info = {
                 "ctf_ready": [
                     {
@@ -267,6 +290,19 @@ def main(island_id):
         except Exception:
             logger.exception(
                 f"Submission couldn't be evaluated."
+            )
+
+            if pod is not None:
+                try:
+                    manager.delete(pod.metadata.name)
+                except Exception:
+                    logger.exception(
+                        "Failed to clean up sandbox."
+                    )
+
+            ch.basic_nack(
+                delivery_tag=method.delivery_tag,
+                requeue=False,
             )
         else:
             ch.basic_ack(

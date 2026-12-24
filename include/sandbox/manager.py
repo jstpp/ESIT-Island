@@ -4,6 +4,8 @@ import tarfile
 import tempfile
 import time
 import os
+import math
+from datetime import datetime, timezone, timedelta
 
 import yaml
 from kubernetes import client, config
@@ -140,7 +142,7 @@ class SandboxManager:
         self._exec(
             pod,
             ["docker", "pull", image],
-            timeout=120,
+            timeout=30,
             check=False,
         )
 
@@ -290,6 +292,80 @@ class SandboxManager:
         )
 
         return pod.status
+
+    def set_lifetime(self, pod, lifetime):
+        if type(lifetime) is not int or lifetime <= 0:
+            raise ValueError(
+                "Lifetime must be a positive integer"
+            )
+
+        current = self._live_pod(pod)
+
+        if current.status.start_time is None:
+            raise RuntimeError(
+                "Sandbox start time is unavailable"
+            )
+
+        annotations = current.metadata.annotations or {}
+
+        if "esit.io/expires-at" in annotations:
+            if annotations.get("esit.io/lifetime") != str(lifetime):
+                raise ValueError(
+                    "Sandbox lifetime has already been initialized"
+                )
+
+            return current
+
+        now = datetime.now(timezone.utc)
+
+        elapsed = (
+            now - current.status.start_time
+        ).total_seconds()
+
+        if elapsed < 0:
+            raise RuntimeError(
+                "Sandbox start time is in the future"
+            )
+
+        deadline = math.ceil(elapsed) + lifetime
+
+        previous_deadline = current.spec.active_deadline_seconds
+
+        if (
+            previous_deadline is not None
+            and deadline > previous_deadline
+        ):
+            raise TimeoutError(
+                "Sandbox preparation timeout exceeded"
+            )
+
+        expires_at = current.status.start_time + timedelta(
+            seconds=deadline
+        )
+
+        return self.api.patch_namespaced_pod(
+            name=current.metadata.name,
+            namespace=self.namespace,
+            body={
+                "metadata": {
+                    "resourceVersion":
+                        current.metadata.resource_version,
+
+                    "annotations": {
+                        "esit.io/started-at": now.isoformat(),
+                        "esit.io/expires-at": expires_at.isoformat(),
+                        "esit.io/lifetime": str(lifetime),
+                        "esit.io/preparation-time": str(
+                            math.ceil(elapsed)
+                        ),
+                    },
+                },
+                "spec": {
+                    "activeDeadlineSeconds": deadline
+                },
+            },
+            _request_timeout=(5, 10),
+        )
 
     def list(self):
         return self.api.list_namespaced_pod(

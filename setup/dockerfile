@@ -6,4 +6,3 @@ COPY . /island
 RUN chmod -R 0777 /island/*
 
 USER ${ISLAND_UID}:${ISLAND_GID}
-#RUN source /island/setup/install.sh

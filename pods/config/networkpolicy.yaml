@@ -74,7 +74,7 @@ spec:
   egress:
     - to:
         - ipBlock:
-            cidr: 172.23.0.1/32
+            cidr: "${KUBERNETES_GATEWAY}/32"
 
       ports:
         - protocol: TCP
